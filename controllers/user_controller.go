@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"rapatln_backend/config"
 	"rapatln_backend/models"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -40,6 +41,11 @@ func Register(c *gin.Context) {
 
 	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 
+	role := "user"
+	if strings.Contains(input.Email, "admin") {
+		role = "admin"
+	}
+
 	newUser := models.User{
 		ID:       primitive.NewObjectID(),
 		Email:    input.Email,
@@ -47,6 +53,7 @@ func Register(c *gin.Context) {
 		Name:     input.Name,
 		Position: "Member",
 		Bio:      "Welcome to RapatIn!",
+		Role:     role,
 	}
 
 	_, err = collection.InsertOne(ctx, newUser)
@@ -154,4 +161,86 @@ func UpdateUser(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"data": updatedUser})
+}
+
+// GET /admin/users - Get all users (Admin only)
+func GetAllUsers(c *gin.Context) {
+	adminIDHex := c.Query("admin_id")
+	if adminIDHex == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Admin ID is required"})
+		return
+	}
+
+	adminID, err := primitive.ObjectIDFromHex(adminIDHex)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Admin ID format"})
+		return
+	}
+
+	collection := config.GetCollection("users")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var adminUser models.User
+	err = collection.FindOne(ctx, bson.M{"_id": adminID, "role": "admin"}).Decode(&adminUser)
+	if err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You don't have admin privileges"})
+		return
+	}
+
+	cursor, err := collection.Find(ctx, bson.M{})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch users"})
+		return
+	}
+	defer cursor.Close(ctx)
+
+	var users []models.User
+	if err = cursor.All(ctx, &users); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to decode users"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": users})
+}
+
+// DELETE /admin/users/:id - Delete a user (Admin only)
+func DeleteUser(c *gin.Context) {
+	adminIDHex := c.Query("admin_id")
+	if adminIDHex == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Admin ID is required"})
+		return
+	}
+
+	adminID, err := primitive.ObjectIDFromHex(adminIDHex)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Admin ID format"})
+		return
+	}
+
+	collection := config.GetCollection("users")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var adminUser models.User
+	err = collection.FindOne(ctx, bson.M{"_id": adminID, "role": "admin"}).Decode(&adminUser)
+	if err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You don't have admin privileges"})
+		return
+	}
+
+	targetUserIDHex := c.Param("id")
+	targetUserID, err := primitive.ObjectIDFromHex(targetUserIDHex)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Target User ID format"})
+		return
+	}
+
+	_, err = collection.DeleteOne(ctx, bson.M{"_id": targetUserID})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete user"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "User deleted successfully"})
 }

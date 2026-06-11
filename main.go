@@ -35,6 +35,10 @@ func main() {
 		// User
 		api.GET("/user/:id", controllers.GetUser)
 		api.PUT("/user/:id", controllers.UpdateUser)
+
+		// Admin
+		api.GET("/admin/users", controllers.GetAllUsers)
+		api.DELETE("/admin/users/:id", controllers.DeleteUser)
 	}
 
 	// Serve Frontend Static Files
