@@ -43,7 +43,10 @@ func main() {
 
 	// Serve Frontend Static Files
 	r.StaticFile("/", "./fe/index.html")
+	r.StaticFile("/index.html", "./fe/index.html")
+	r.StaticFile("/admin.html", "./fe/admin.html")
 	r.StaticFile("/app.js", "./fe/app.js")
+	r.StaticFile("/admin.js", "./fe/admin.js")
 	r.StaticFile("/style.css", "./fe/style.css")
 
 	// Run the server
